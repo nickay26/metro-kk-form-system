@@ -2,13 +2,15 @@
 //
 // "Scan NRC Card to Auto-fill" feature for the Notary NRC Live Translation page.
 //
-// Runs OCR (Tesseract.js, Myanmar + English trained data) on a photo of the front
-// and/or back of an NRC card entirely in the browser, then uses pattern/label
-// matching to pull out the CSC (NRC) number, name, father's name, dates, etc. and
-// fill them into the existing form fields. OCR on a compact, mixed-script ID card
-// is never perfect, so every auto-filled field is briefly highlighted and the
-// user is expected to review everything before saving — this is a time-saving
-// starting point, not a substitute for checking the card.
+// Runs OCR (Tesseract.js, Myanmar + English trained data) on photos of the front
+// AND back of an NRC card (separate inputs — the two sides carry different
+// fields) entirely in the browser, then uses pattern/label matching to pull out
+// the CSC (NRC) number, name, father's name, dates, etc. and fill them into the
+// existing form fields. OCR on a compact, mixed-script ID card is never perfect,
+// so every auto-filled field is briefly highlighted, the raw recognized text is
+// always available via "Show raw OCR text" for manual reading when a field is
+// missed, and the user is expected to review everything before saving — this is
+// a time-saving starting point, not a substitute for checking the card.
 //
 // Depends on: window.Tesseract (loaded from CDN), and the following globals
 // already defined in js/script.js: myanmarTownshipsData, myanmarToEnglishDigits,
@@ -66,14 +68,18 @@
   }
 
   // ---- NRC number parsing: "9/MaHtaNa(N)123456" or "၉/မထန(နိုင်)၁၂၃၄၅၆" ----
+  // The "(type)" parentheses are made OPTIONAL and the township-code length range
+  // is widened, because OCR very often drops the parentheses entirely or
+  // mis-measures how many letters the township code has — a strict pattern that
+  // requires both costs real matches for a modest gain in false-positive safety.
   function parseNrcNumber(text) {
-    const re = /([0-9\u1040-\u1049]{1,2})\s*\/\s*([A-Za-z\u1000-\u109F]{2,8})\s*\(\s*([A-Za-z\u1000-\u109F]{1,6})\s*\)\s*([0-9\u1040-\u1049]{6})/;
+    const re = /([0-9\u1040-\u1049]{1,2})\s*\/\s*([A-Za-z\u1000-\u109F]{2,10})\s*(?:\(\s*([A-Za-z\u1000-\u109F]{1,8})\s*\))?\s*([0-9\u1040-\u1049]{6})/;
     const m = text.match(re);
     if (!m) return null;
     return {
       regionDigits: toEnDigits(m[1]),
       townshipRaw: m[2],
-      typeRaw: m[3],
+      typeRaw: m[3] || null,
       serialDigits: toEnDigits(m[4]),
     };
   }
@@ -132,7 +138,10 @@
     }
 
     const typeEl = $('nrc_type');
-    if (typeEl) {
+    if (typeEl && parsed.typeRaw) {
+      // Only touch this field when OCR actually read a type word — forcing a
+      // default guess when nothing was read would silently overwrite whatever
+      // the user already had there with a potentially wrong value.
       typeEl.value = bestTypeMatch(parsed.typeRaw);
       markAutoFilled(typeEl);
     }
@@ -157,7 +166,7 @@
       for (const re of labelRegexes) {
         const m = line.match(re);
         if (m) {
-          const rest = line.slice(m.index + m[0].length).replace(/^[\s:：\-\/]+/, '').trim();
+          const rest = line.slice(m.index + m[0].length).replace(/^[\s:：\-–—|\/]+/, '').trim();
           if (rest) {
             if (usedLines) usedLines.add(i);
             return rest;
@@ -196,10 +205,21 @@
     return null;
   }
 
-  function extractHeight(text) {
-    const m = text.match(/(\d)\s*[\u2019']\s*(\d{1,2})\s*[\u201d"]?/);
-    if (!m) return null;
-    return `${m[1]}' ${m[2]}"`;
+  const HEIGHT_RE = /(\d)\s*[\u2019']\s*(\d{1,2})\s*[\u201d"]?/;
+
+  // Checks lines carrying a "height" label first, since that pattern (a lone
+  // digit, an apostrophe, one or two digits) is generic enough to accidentally
+  // match other stray numbers on the card if searched for across all the text.
+  // Only falls back to a text-wide search if no labelled line has it.
+  function extractHeight(lines, text) {
+    for (const line of lines) {
+      if (/height|အရပ်/i.test(line)) {
+        const m = line.match(HEIGHT_RE);
+        if (m) return `${m[1]}' ${m[2]}"`;
+      }
+    }
+    const m = text.match(HEIGHT_RE);
+    return m ? `${m[1]}' ${m[2]}"` : null;
   }
 
   function extractBloodType(lines) {
@@ -221,17 +241,33 @@
     // Order matters: the more specific "Father Name" / "Officer Name" labels are
     // claimed first so the generic "Name" field can't grab their lines (OCR text
     // for all three contains the bare word "name").
+    // Order matters: more specific labels are claimed first (see usedLines)
+    // so a generic word can't steal a line meant for a more specific field.
+    // Each field lists several real-world label variants, since cards and OCR
+    // runs differ in wording, abbreviation and spacing.
     const fieldMap = [
-      { id: 'father_name_my', labels: [/father\s*('?s)?\s*name/i, /အဘအမည်/] },
-      { id: 'officer_name_my', labels: [/(?:issuing\s+)?officer('?s)?\s*name/i, /အရာရှိအမည်/] },
-      { id: 'holder_name_my', labels: [/\bname\b/i, /အမည်/] },
-      { id: 'race_religion_my', labels: [/race|religion/i, /လူမျိုး/] },
-      { id: 'distinguished_marks', labels: [/distinguish/i, /အမှတ်အသား/] },
-      { id: 'officer_rank_my', labels: [/officer\s*rank|\brank\b/i, /အရာရှိရာထူး|ရာထူး/] },
-      { id: 'card_sr_no', labels: [/sr\.?\s*no/i, /စဉ်အမှတ်/] },
-      { id: 'cert_no', labels: [/certificate no/i, /လက်မှတ်နံပါတ်/] },
-      { id: 'occupation_my', labels: [/occupation/i, /အလုပ်အကိုင်/] },
-      { id: 'address_my', labels: [/address/i, /နေရပ်လိပ်စာ|လိပ်စာ/] },
+      { id: 'father_name_my', labels: [
+        /father'?s?\s*name/i, /name\s+of\s+father/i, /\bf\.?\s*name\b/i, /\bfather\b/i,
+        /အဘအမည်/, /\bအဘ\b/,
+      ] },
+      { id: 'officer_name_my', labels: [
+        /(?:issuing\s+)?officer'?s?\s*name/i, /name\s+of\s+(?:issuing\s+)?officer/i,
+        /အရာရှိအမည်/,
+      ] },
+      { id: 'holder_name_my', labels: [/\bfull\s*name\b/i, /\bname\b/i, /အမည်/] },
+      { id: 'race_religion_my', labels: [
+        /race\s*(?:\/|&|and)?\s*religion/i, /\brace\b/i, /\breligion\b/i, /\bnationality\b/i,
+        /လူမျိုး/, /ဘာသာ/,
+      ] },
+      { id: 'distinguished_marks', labels: [
+        /distinguish(?:ing|ed)?\s*marks?/i, /identification\s*marks?/i, /special\s*marks?/i,
+        /အမှတ်အသား/,
+      ] },
+      { id: 'officer_rank_my', labels: [/officer'?s?\s*rank/i, /\brank\b/i, /designation/i, /အရာရှိရာထူး|ရာထူး/] },
+      { id: 'card_sr_no', labels: [/serial\s*no\.?/i, /\bsr\.?\s*no\.?/i, /\bs\.?\s*no\.?/i, /စဉ်အမှတ်/] },
+      { id: 'cert_no', labels: [/certificate\s*no\.?/i, /\bcert\.?\s*no\.?/i, /လက်မှတ်နံပါတ်/] },
+      { id: 'occupation_my', labels: [/occupation/i, /profession/i, /အလုပ်အကိုင်/] },
+      { id: 'address_my', labels: [/\baddress\b/i, /residen(?:ce|tial)/i, /နေရပ်လိပ်စာ|လိပ်စာ/] },
     ];
 
     fieldMap.forEach(({ id, labels }) => {
@@ -239,13 +275,13 @@
       if (val && setFieldValue(id, val)) filledCount++;
     });
 
-    const dob = extractDateNear(lines, [/date of birth|dob\b/i, /မွေးသက္ကရာဇ်/]);
+    const dob = extractDateNear(lines, [/date\s*of\s*birth/i, /\bd\.?\s*o\.?\s*b\.?\b/i, /birth\s*date/i, /မွေးသက္ကရာဇ်/]);
     if (dob && setFieldValue('date_of_birth_my', dob)) filledCount++;
 
-    const issueDate = extractDateNear(lines, [/date of issue/i, /ထုတ်ပေးသည့်/]);
+    const issueDate = extractDateNear(lines, [/date\s*of\s*issue/i, /issue\s*date/i, /issued\s*on/i, /ထုတ်ပေးသည့်/]);
     if (issueDate && setFieldValue('issue_date_my', issueDate)) filledCount++;
 
-    const height = extractHeight(text);
+    const height = extractHeight(lines, text);
     if (height && setFieldValue('height_my', height)) filledCount++;
 
     const blood = extractBloodType(lines);
@@ -276,32 +312,58 @@
     return data.text || '';
   }
 
+  function showRawText(text) {
+    const box = $('nrcScanRawText');
+    const toggle = $('btnToggleRawText');
+    if (box) box.value = text || '(no text recognized)';
+    if (toggle) toggle.style.display = text ? '' : 'none';
+  }
+
+  // Myanmar NRC cards carry different fields on each side (number, name, father's
+  // name, DOB, height, blood type and religion are on the front; address, serial
+  // and certificate numbers, occupation, issue date and the issuing officer's
+  // details are on the back) — one photo can only ever supply half the fields,
+  // so this scans whichever of the two images were provided and pools their text.
   async function scanNrcCard() {
-    const fileInput = $('nrcScanInput');
-    const file = fileInput && fileInput.files && fileInput.files[0];
-    if (!file) {
-      setStatus('ကျေးဇူးပြု၍ ဓာတ်ပုံတစ်ပုံ ရွေးပါ (Please choose an image first).', 'error');
+    const frontFile = $('nrcScanInputFront') && $('nrcScanInputFront').files[0];
+    const backFile = $('nrcScanInputBack') && $('nrcScanInputBack').files[0];
+    if (!frontFile && !backFile) {
+      setStatus('ကျေးဇူးပြု၍ အနည်းဆုံး ဓာတ်ပုံတစ်ပုံ ရွေးပါ (Please choose at least one photo — front or back).', 'error');
       return;
     }
 
     const btn = $('btnScanNrc');
     if (btn) btn.disabled = true;
-    setStatus('OCR စတင်ဖတ်နေသည်… (Starting OCR…)');
+    showRawText('');
 
     try {
-      const text = await runOcr(file, setStatus);
+      let frontText = '', backText = '';
+      if (frontFile) {
+        setStatus('ရှေ့ဘက်ကို ဖတ်နေသည်… (Scanning front side…)');
+        frontText = await runOcr(frontFile, (p) => setStatus(`ရှေ့ဘက် (Front): ${p}`));
+      }
+      if (backFile) {
+        setStatus('နောက်ဘက်ကို ဖတ်နေသည်… (Scanning back side…)');
+        backText = await runOcr(backFile, (p) => setStatus(`နောက်ဘက် (Back): ${p}`));
+      }
+
+      const combinedText = [frontText, backText].filter(Boolean).join('\n\n');
+      showRawText(
+        (frontFile ? '===== FRONT =====\n' + (frontText || '(nothing recognized)') + '\n\n' : '') +
+        (backFile ? '===== BACK =====\n' + (backText || '(nothing recognized)') : '')
+      );
 
       let filled = 0;
-      if (applyNrcNumber(text)) filled++;
-      filled += applyLabeledFields(text);
+      if (applyNrcNumber(combinedText)) filled++;
+      filled += applyLabeledFields(combinedText);
 
       if (typeof renderTemplatesFromFields === 'function') renderTemplatesFromFields();
       if (typeof triggerAITranslateDebounce === 'function') triggerAITranslateDebounce();
 
       if (filled > 0) {
-        setStatus(`✅ ပြီးစီးပါပြီ — ${filled} အကွက်ကို အလိုအလျောက်ဖြည့်ထားပါသည်။ ကျေးဇူးပြု၍ စစ်ဆေးပါ။ (Auto-filled ${filled} field${filled === 1 ? '' : 's'} — please review before saving.)`, 'done');
+        setStatus(`✅ ပြီးစီးပါပြီ — ${filled} အကွက်ကို အလိုအလျောက်ဖြည့်ထားပါသည်။ ကျေးဇူးပြု၍ စစ်ဆေးပါ။ (Auto-filled ${filled} field${filled === 1 ? '' : 's'} — please review before saving. If something's missing, check "Show raw OCR text" below.)`, 'done');
       } else {
-        setStatus('⚠️ ကဒ်ပြားပေါ်ရှိ အချက်အလက်များကို မရှာတွေ့ပါ — ပုံအရည်အသွေးကို စစ်ဆေးပြီး ထပ်ကြိုးစားကြည့်ပါ (Could not confidently read any fields — try a clearer, well-lit, straight-on photo).', 'error');
+        setStatus('⚠️ ကဒ်ပြားပေါ်ရှိ အချက်အလက်များကို မရှာတွေ့ပါ — "Show raw OCR text" ကိုနှိပ်ပြီး ဖတ်ရသောစာသားကို ကြည့်ပါ (Could not confidently read any fields — click "Show raw OCR text" below to see what was actually read, or try a clearer, well-lit, straight-on photo).', 'error');
       }
     } catch (err) {
       console.error('NRC scan failed:', err);
@@ -311,33 +373,52 @@
     }
   }
 
-  function handleFileChange(e) {
-    const file = e.target.files && e.target.files[0];
-    const preview = $('nrcScanPreview');
+  function updateScanButtonEnabled() {
     const btn = $('btnScanNrc');
-    if (!file) {
-      if (preview) { preview.src = ''; preview.classList.remove('visible'); }
-      if (btn) btn.disabled = true;
-      return;
-    }
-    if (preview) {
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        preview.src = ev.target.result;
-        preview.classList.add('visible');
-      };
-      reader.readAsDataURL(file);
-    }
-    if (btn) btn.disabled = false;
-    setStatus('');
+    const frontEl = $('nrcScanInputFront');
+    const backEl = $('nrcScanInputBack');
+    const hasFront = frontEl && frontEl.files && frontEl.files.length > 0;
+    const hasBack = backEl && backEl.files && backEl.files.length > 0;
+    if (btn) btn.disabled = !(hasFront || hasBack);
+  }
+
+  function handleFileChange(slot) {
+    return function (e) {
+      const file = e.target.files && e.target.files[0];
+      const preview = $('nrcScanPreview' + slot);
+      if (preview) {
+        if (!file) {
+          preview.src = '';
+          preview.classList.remove('visible');
+        } else {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            preview.src = ev.target.result;
+            preview.classList.add('visible');
+          };
+          reader.readAsDataURL(file);
+        }
+      }
+      updateScanButtonEnabled();
+      setStatus('');
+    };
+  }
+
+  function toggleRawText() {
+    const wrap = $('nrcScanRawWrap');
+    if (wrap) wrap.classList.toggle('visible');
   }
 
   if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', () => {
-      const fileInput = $('nrcScanInput');
+      const frontInput = $('nrcScanInputFront');
+      const backInput = $('nrcScanInputBack');
       const btn = $('btnScanNrc');
-      if (fileInput) fileInput.addEventListener('change', handleFileChange);
+      const rawToggle = $('btnToggleRawText');
+      if (frontInput) frontInput.addEventListener('change', handleFileChange('Front'));
+      if (backInput) backInput.addEventListener('change', handleFileChange('Back'));
       if (btn) btn.addEventListener('click', scanNrcCard);
+      if (rawToggle) rawToggle.addEventListener('click', toggleRawText);
     });
   }
 
