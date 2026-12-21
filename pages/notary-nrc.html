@@ -22,6 +22,20 @@
     .template-panel .preview-scroll { background: #fff !important; padding: 0 !important; display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; justify-content: flex-start !important; }
     .notary-doc-paper { box-shadow: none !important; max-width: none !important; width: 100% !important; min-height: 0 !important; }
   }
+
+  /* NRC card scan / auto-fill */
+  .scan-section { background: #f8fafc; border: 1px dashed var(--border); border-radius: 8px; padding: 0.9rem 1rem; }
+  .scan-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+  .scan-file-label { font-size: 0.8rem; font-weight: 600; color: var(--primary); }
+  #nrcScanInput { font-size: 0.8rem; max-width: 220px; }
+  .btn-scan { font-size: 0.8rem; font-weight: 700; padding: 0.4rem 0.9rem; border-radius: 6px; border: none; background: var(--primary); color: #fff; cursor: pointer; }
+  .btn-scan:disabled { opacity: 0.5; cursor: not-allowed; }
+  #nrcScanPreview { display: none; max-width: 200px; margin-top: 0.6rem; border-radius: 6px; border: 1px solid var(--border); }
+  #nrcScanPreview.visible { display: block; }
+  .scan-status { margin-top: 0.5rem; font-size: 0.78rem; font-weight: 600; color: var(--primary); min-height: 1.1em; }
+  .scan-status.error { color: #dc2626; }
+  .scan-status.done { color: var(--success); }
+  .scan-disclaimer { margin-top: 0.5rem; font-size: 0.72rem; color: #92400e; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -59,6 +73,19 @@
       <div class="panel-body">
         <form id="nrcLiveForm">
           <input type="hidden" id="recordId" value="">
+
+          <!-- Section 0: Scan NRC Card to Auto-fill -->
+          <div class="form-section scan-section">
+            <h3 class="section-title">📷 NRC ကဒ်ပြား စကင်ဖတ်၍ အလိုအလျောက်ဖြည့်ရန် (Scan NRC Card to Auto-fill)</h3>
+            <div class="scan-controls">
+              <label class="scan-file-label" for="nrcScanInput">ကဒ်ပြားဓာတ်ပုံ ရွေးရန် / ရိုက်ရန်</label>
+              <input type="file" id="nrcScanInput" accept="image/*" capture="environment">
+              <button type="button" class="btn-scan" id="btnScanNrc" disabled>🔍 ဖတ်၍ဖြည့်ရန် (Scan &amp; Fill)</button>
+            </div>
+            <img id="nrcScanPreview" alt="NRC card preview">
+            <div id="nrcScanStatus" class="scan-status"></div>
+            <p class="scan-disclaimer">⚠️ OCR ဖြင့် အလိုအလျောက်ဖြည့်ထားသော အချက်အလက်များသည် အမှားပါနိုင်သည်ဖြစ်၍ Save မလုပ်မီ အချက်အလက်များကို ပြန်လည်စစ်ဆေးပါ။ (Auto-filled fields may contain OCR errors — please double-check everything before saving.)</p>
+          </div>
 
           <!-- Section 1: Front Side Data (မြန်မာ) -->
           <div class="form-section">
@@ -619,5 +646,8 @@
 
   <script src="js/script.js"></script>
   <script src="sync-fields.js"></script>
+  <!-- OCR engine for "Scan NRC Card" auto-fill, loaded on demand from CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.2/tesseract.min.js"></script>
+  <script src="js/nrc-scan.js"></script>
 </body>
 </html>
