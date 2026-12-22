@@ -58,10 +58,12 @@
   // mini-tab bar shown above the form (e.g. Supporter: Letter / Q&A).
   const pages = [
     { label: "経費支弁書 (Financial Support)",  file: "keihishibenshyou.html" },
-    { label: "Supporter", group: [
-        { label: "Letter", file: "Supporterfull.html" },
-        { label: "Q&A",    file: "Supporter.html" },
-      ] },
+    // The Supporter Letter and Q&A used to be two separate pages/tabs here (see
+    // the "Tax Certificate" group just below for what that still looks like) -
+    // they're now one merged page: guided questions on the left compose the
+    // formal letter shown on the right, so there's nothing left to switch
+    // between with a mini-tab.
+    { label: "Supporter", file: "Supporterfull.html" },
     { label: "学習期間証明書 (Learning Period)", file: "learning_period_cert.html" },
     { label: "Tax Certificate", group: [
         { label: "English", file: "tax_certificate_en.html" },

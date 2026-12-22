@@ -82,6 +82,50 @@
             margin-top: 5px;
         }
 
+        /* Guided Q&A note + sub-question styling (left panel only - these answers
+           are written in Myanmar script and are only used to compose the letter
+           on the right; they are not translated by the language selector). */
+        .qa-note-box {
+            background-color: #fff9e6;
+            border-left: 4px solid #f39c12;
+            padding: 8px 10px;
+            font-size: 12px;
+            color: #8a5a00;
+            font-weight: 600;
+            border-radius: 4px;
+            line-height: 1.5;
+        }
+
+        .qa-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .qa-group label {
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #4a5568;
+            line-height: 1.4;
+        }
+
+        .qa-group input {
+            width: 100%;
+            padding: 6px 8px;
+            font-size: 12.5px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            box-sizing: border-box;
+            outline: none;
+            font-family: inherit;
+            background: #f8fafc;
+        }
+
+        .qa-group input:focus {
+            border-color: #3182ce;
+            background: #ffffff;
+        }
+
         .main-container {
             display: flex;
             flex-direction: column;
@@ -255,15 +299,51 @@
             </select>
         </div>
         
-        <div class="form-section-title" id="lbl_sec_main">အဓိက အကြောင်းအရာများ</div>
-        <div class="form-group">
-            <label id="lbl_reason_title">ကျောင်းစရိတ် ထောက်ပံ့ပေးရခြင်း၏ အကြောင်းရင်း</label>
-            <textarea id="inp_reason" rows="4" oninput="handleFormInput('inp_reason')"></textarea>
+        <div class="qa-note-box">
+            မှတ်ချက် - အောက်ပါမေးခွန်းများကို ဖြေဆိုပါ။ သင့်အဖြေများအတိုင်း ညာဘက်ရှိ စာရွက်ကို အလိုအလျောက် ရေးသားပေးပါမည်။
         </div>
-        <div class="form-group">
-            <label id="lbl_method_title">ကျောင်းစရိတ် ထောက်ပံ့ပေးချေမည့် နည်းလမ်း</label>
-            <textarea id="inp_method" rows="4" oninput="handleFormInput('inp_method')"></textarea>
+
+        <div class="form-section-title" id="lbl_reason_title">ကျောင်းစရိတ် ထောက်ပံ့ပေးရခြင်း၏ အကြောင်းရင်း</div>
+        <div class="qa-group">
+            <label>၁.၁။ လျှောက်ထားသူ၏ အမည်နှင့် IT နည်းပညာ သင်ယူခဲ့သည့် နောက်ခံအကြောင်းအရင်း -</label>
+            <input type="text" id="q11_reason" oninput="recomposeAndSync('inp_reason', section1Ids)">
         </div>
+        <div class="qa-group">
+            <label>၁.၂။ တက်ရောက်ခဲ့သည့် ကျောင်းနှင့် သင်တန်းအမည် -</label>
+            <input type="text" id="q12_school" oninput="recomposeAndSync('inp_reason', section1Ids)">
+        </div>
+        <div class="qa-group">
+            <label>၁.၃။ အောင်မြင်ခဲ့သည့် IT စာမေးပွဲများနှင့် အဆင့်များ -</label>
+            <input type="text" id="q13_exams" oninput="recomposeAndSync('inp_reason', section1Ids)">
+        </div>
+        <div class="qa-group">
+            <label>၁.၄။ ဂျပန်နိုင်ငံသို့ သွားရောက်သင်ယူလိုသည့် ရည်ရွယ်ချက်နှင့် ထောက်ပံ့မည့် ကတိပြုချက် -</label>
+            <input type="text" id="q14_purpose" oninput="recomposeAndSync('inp_reason', section1Ids)">
+        </div>
+        <textarea id="inp_reason" style="display:none" oninput="handleFormInput('inp_reason')"></textarea>
+
+        <div class="form-section-title" id="lbl_method_title">ကျောင်းစရိတ် ထောက်ပံ့ပေးချေမည့် နည်းလမ်း</div>
+        <div class="qa-group">
+            <label>၂.၁။ ထောက်ပံ့ပေးမည့် ကုန်ကျစရိတ် အမျိုးအစားများနှင့် ထောက်ပံ့သူ -</label>
+            <input type="text" id="q21_support_type" oninput="recomposeAndSync('inp_method', section2Ids)">
+        </div>
+        <div class="qa-group">
+            <label>၂.၂။ ကျောင်းလခ ပေးချေမည့် နည်းလမ်း -</label>
+            <input type="text" id="q22_payment_method" oninput="recomposeAndSync('inp_method', section2Ids)">
+        </div>
+        <div class="qa-group">
+            <label>၂.၃။ ဂျပန်သို့ စတင်ထွက်ခွာချိန် ယူဆောင်သွားမည့် ကနဦး အိတ်စိုက်ငွေ -</label>
+            <input type="text" id="q23_initial_cash" oninput="recomposeAndSync('inp_method', section2Ids)">
+        </div>
+        <div class="qa-group">
+            <label>၂.၄။ ထောက်ပံ့မည့် ဝင်ငွေရရှိသည့် စီးပွားရေး/လုပ်ငန်းအမည် -</label>
+            <input type="text" id="q24_business" oninput="recomposeAndSync('inp_method', section2Ids)">
+        </div>
+        <div class="qa-group">
+            <label>၂.၅။ ငွေလွှဲပြောင်းပေးပို့မည့် နည်းလမ်း -</label>
+            <input type="text" id="q25_remittance" oninput="recomposeAndSync('inp_method', section2Ids)">
+        </div>
+        <textarea id="inp_method" style="display:none" oninput="handleFormInput('inp_method')"></textarea>
 
         <div class="form-section-title" id="lbl_sec_supporter">ထောက်ပံ့သူ အချက်အလက်များ</div>
         <div class="form-group">
@@ -434,6 +514,60 @@
         let latestTranslationRequest = 0;
         let isApplyingTranslation = false;
 
+        // --- Guided Q&A -> Letter composition -------------------------------
+        // The two big free-text letter fields (#inp_reason / #inp_method) are no
+        // longer typed directly; they're now hidden fields composed from the
+        // guided questions below (merged in from the old separate Q&A page), so
+        // the user answers short specific questions instead of writing the whole
+        // paragraph from scratch. Everything downstream (translation, the A4
+        // document preview, saving) still runs off #inp_reason/#inp_method exactly
+        // as before - only how those two fields get their value has changed.
+        const section1Ids = ['q11_reason', 'q12_school', 'q13_exams', 'q14_purpose'];
+        const section2Ids = ['q21_support_type', 'q22_payment_method', 'q23_initial_cash', 'q24_business', 'q25_remittance'];
+        const qaFieldIds = [...section1Ids, ...section2Ids];
+        const qaLabels = {
+            q11_reason: '1.1 လျှောက်ထားသူ၏ အမည်နှင့် နောက်ခံအကြောင်းရင်း',
+            q12_school: '1.2 တက်ရောက်ခဲ့သည့် ကျောင်းနှင့် သင်တန်းအမည်',
+            q13_exams: '1.3 အောင်မြင်ခဲ့သည့် စာမေးပွဲများနှင့် အဆင့်များ',
+            q14_purpose: '1.4 ဂျပန်နိုင်ငံသို့ သွားရောက်သင်ယူလိုသည့် ရည်ရွယ်ချက်',
+            q21_support_type: '2.1 ထောက်ပံ့ပေးမည့် စရိတ်အမျိုးအစားများနှင့် ထောက်ပံ့သူ',
+            q22_payment_method: '2.2 ကျောင်းလခ ပေးချေမည့် နည်းလမ်း',
+            q23_initial_cash: '2.3 ဂျပန်သို့ စတင်ထွက်ခွာချိန် ယူဆောင်သွားမည့် ကနဦးငွေ',
+            q24_business: '2.4 ထောက်ပံ့မည့် ဝင်ငွေရရှိသည့် စီးပွားရေး/လုပ်ငန်းအမည်',
+            q25_remittance: '2.5 ငွေလွှဲပြောင်းပေးပို့မည့် နည်းလမ်း',
+        };
+
+        function composeSection(ids) {
+            return ids
+                .map((id) => {
+                    const el = document.getElementById(id);
+                    const val = el ? el.value.trim() : '';
+                    return val ? `${qaLabels[id]}: ${val}` : '';
+                })
+                .filter(Boolean)
+                .join('\n');
+        }
+
+        // Used on page load / after restoring saved answers: refreshes the hidden
+        // composed field and the A4 preview, but doesn't re-trigger translation or
+        // autosave (those still run once via loadFromStorage's own changeLanguage()).
+        function recomposeOnly(targetFormId, ids) {
+            const target = document.getElementById(targetFormId);
+            if (!target) return;
+            target.value = composeSection(ids);
+            syncOneFormFieldToDocument(targetFormId);
+        }
+
+        // Used on every keystroke in a guided question: recomposes the paragraph
+        // and runs it through the normal pipeline (doc sync + translation + autosave).
+        function recomposeAndSync(targetFormId, ids) {
+            if (isApplyingTranslation) return;
+            const target = document.getElementById(targetFormId);
+            if (!target) return;
+            target.value = composeSection(ids);
+            handleFormInput(targetFormId);
+        }
+
         function setText(id, value) {
             const element = document.getElementById(id);
             if (element) element.textContent = value;
@@ -587,6 +721,10 @@
                 const element = document.getElementById(item.form);
                 originalData[item.form] = element ? element.value : '';
             });
+            qaFieldIds.forEach((id) => {
+                const el = document.getElementById(id);
+                originalData[id] = el ? el.value : '';
+            });
 
             localStorage.setItem(
                 'myanmar_supporter_form_data',
@@ -605,6 +743,7 @@
                 phone: originalData.inp_phone,
                 form_date: originalData.inp_date
             };
+            qaFieldIds.forEach((id) => { payload[id] = originalData[id]; });
 
             fetch(`${API_BASE_URL}/api/save-myanmar-form`, {
                 method: 'POST',
@@ -631,6 +770,7 @@
         function loadFromStorage() {
             const saved = localStorage.getItem('myanmar_supporter_form_data');
 
+            let hadSavedQaAnswers = false;
             if (saved) {
                 try {
                     const data = JSON.parse(saved);
@@ -640,9 +780,25 @@
                             element.value = data[item.form];
                         }
                     });
+                    qaFieldIds.forEach((id) => {
+                        const el = document.getElementById(id);
+                        if (el && typeof data[id] === 'string') {
+                            el.value = data[id];
+                            if (data[id]) hadSavedQaAnswers = true;
+                        }
+                    });
                 } catch (error) {
                     console.error('LocalStorage data could not be loaded:', error);
                 }
+            }
+
+            // Recompose the letter paragraphs from any saved guided answers. Only
+            // when at least one was actually saved - otherwise leave #inp_reason/
+            // #inp_method as restored above (e.g. an older save from before this
+            // guided-question merge, which still has the free-written paragraph).
+            if (hadSavedQaAnswers) {
+                recomposeOnly('inp_reason', section1Ids);
+                recomposeOnly('inp_method', section2Ids);
             }
 
             syncFormToDoc();

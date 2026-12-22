@@ -403,6 +403,19 @@ router.post("/save-myanmar-form", async (req, res) => {
     address: data.address || "",
     phone: data.phone || "",
     form_date: data.form_date || "",
+    // Guided Q&A answers behind reason_for_support/method_of_support (merged in
+    // from the old separate Supporter Q&A page) - kept alongside the composed
+    // paragraphs above so they can be edited again later instead of just the
+    // flattened text.
+    q11_reason: data.q11_reason || "",
+    q12_school: data.q12_school || "",
+    q13_exams: data.q13_exams || "",
+    q14_purpose: data.q14_purpose || "",
+    q21_support_type: data.q21_support_type || "",
+    q22_payment_method: data.q22_payment_method || "",
+    q23_initial_cash: data.q23_initial_cash || "",
+    q24_business: data.q24_business || "",
+    q25_remittance: data.q25_remittance || "",
   };
 
   try {
