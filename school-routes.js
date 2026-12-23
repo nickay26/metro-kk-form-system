@@ -747,6 +747,86 @@ ${JSON.stringify(cleanTexts)}`;
   }
 });
 
+// --- NRC Manual Adjustments: keep the EN/JA "Manual Adjustments" columns of
+// pages/notary-nrc.html in sync with each other. Those two columns both start
+// out filled by performBackgroundAITranslate() (translated from the Myanmar
+// source simultaneously, so they already match each other at that point) -
+// this route handles the case the user reported: hand-correcting one language
+// column afterwards didn't update the other at all. "nrc_number" isn't
+// included here - it's already kept identical on both sides client-side
+// (buildNRCString()'s romanized fallback), no AI translation needed. ---
+router.post("/translate-nrc-manual", async (req, res) => {
+  const { direction, texts } = req.body || {};
+  if (direction !== "en-to-ja" && direction !== "ja-to-en") {
+    return res.status(400).json({ success: false, error: "Invalid direction" });
+  }
+  if (!texts || typeof texts !== "object" || Array.isArray(texts)) {
+    return res.status(400).json({ success: false, error: "Invalid texts object" });
+  }
+
+  const cleanTexts = {};
+  for (const [key, value] of Object.entries(texts)) {
+    cleanTexts[key] = typeof value === "string" ? value.trim() : "";
+  }
+  if (!Object.values(cleanTexts).some((v) => v !== "")) {
+    return res.json({ success: true, translated: cleanTexts });
+  }
+
+  const instructions =
+    direction === "en-to-ja"
+      ? `Convert the following English NRC (National Registration Card) field values into
+Japanese, for the Japanese-language column of an official notarized translation document:
+1. "holder_name", "father_name", and "officer_name" are people's names romanized in English
+   (e.g. "Aung Aung", "U Win Naing") - transliterate them into Katakana, the way names are
+   conventionally written in Japanese official documents (e.g. "アウンアウン", "ウー・ウィン・ナイン").
+2. "date_of_birth" and "issue_date" - convert into Japanese date format "YYYY年M月D日"
+   regardless of the input format.
+3. "race_religion" (e.g. "Bamar / Buddhist") - translate into natural Japanese
+   (e.g. "ビルマ族 / 仏教").
+4. "occupation" (e.g. "Student") - translate into natural Japanese (e.g. "学生").
+5. "address" - translate into natural Japanese, keeping any romanized place names
+   transliterated into Katakana rather than translated word-for-word.
+6. "officer_rank" (e.g. "Township Immigration Officer") - translate into natural Japanese
+   official terminology (e.g. "郡入国管理官").`
+      : `Convert the following Japanese NRC (National Registration Card) field values into
+English, for the English column of this same official notarized translation document:
+1. "holder_name", "father_name", and "officer_name" are people's names written in Katakana -
+   romanize them into standard English spelling.
+2. "date_of_birth" and "issue_date" - convert into English date format "Month D, YYYY"
+   regardless of the input format.
+3. "race_religion" - translate into natural English (e.g. "Bamar / Buddhist").
+4. "occupation" - translate into natural English (e.g. "Student").
+5. "address" - translate into natural English, romanizing any transliterated place names.
+6. "officer_rank" - translate into natural English official terminology
+   (e.g. "Township Immigration Officer").`;
+
+  const prompt = `You are a professional translator for official Myanmar/Japan immigration documents.
+
+${instructions}
+
+Rules:
+- Only convert the fields listed above; every key in the input JSON object must appear in your
+  output, translated per its own rule.
+- Leave a field's value as an empty string if it was already empty.
+- Return only a valid JSON object with the same keys as the input, no explanation, no markdown.
+
+Input JSON:
+${JSON.stringify(cleanTexts)}`;
+
+  try {
+    const translatedResults = await callGeminiJSON(prompt);
+    const finalResults = {};
+    for (const key of Object.keys(cleanTexts)) {
+      const v = translatedResults[key];
+      finalResults[key] = typeof v === "string" && v ? v : cleanTexts[key];
+    }
+    return res.json({ success: true, translated: finalResults });
+  } catch (error) {
+    console.error("[school] NRC Manual Adjustment Translation Error:", error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // --- 4. Tax Receipt docx generation ---
 const val = (v) => (v === undefined || v === null ? "" : String(v).trim());
 

@@ -9,6 +9,8 @@ let aiTranslateDebounceTimer = null;
 let isTranslating = false; // ထပ်ခါတလဲလဲ မတောင်းစေရန်
 let autoSaveDebounceTimer = null;
 let isSavingRecord = false;
+let nrcManualSyncTimer = null;
+let isApplyingNrcManualSync = false;
 // Several setup steps below (populating the township dropdown, restoring a
 // saved draft) programmatically change fields and would otherwise trigger
 // scheduleAutoSave() themselves - which, run before the draft is restored,
@@ -247,6 +249,21 @@ function setupLiveInputListeners() {
   });
 }
 
+// Manual Adjustments fields that need real translation to stay in sync with
+// their other-language counterpart (nrc_number is handled separately below -
+// it's already kept textually identical on both sides, no translation needed).
+const MANUAL_SYNC_FIELDS = [
+  { key: 'holder_name', enId: 'holder_name_en', jaId: 'holder_name_ja' },
+  { key: 'father_name', enId: 'father_name_en', jaId: 'father_name_ja' },
+  { key: 'date_of_birth', enId: 'date_of_birth_en', jaId: 'date_of_birth_ja' },
+  { key: 'issue_date', enId: 'issue_date_en', jaId: 'issue_date_ja' },
+  { key: 'race_religion', enId: 'race_religion_en', jaId: 'race_religion_ja' },
+  { key: 'occupation', enId: 'occupation_en', jaId: 'occupation_ja' },
+  { key: 'address', enId: 'address_en', jaId: 'address_ja' },
+  { key: 'officer_name', enId: 'officer_name_en', jaId: 'officer_name_ja' },
+  { key: 'officer_rank', enId: 'officer_rank_en', jaId: 'officer_rank_ja' },
+];
+
 function setupManualEditListeners() {
   const editIds = [
     'nrc_number_en', 'issue_date_en', 'holder_name_en', 'father_name_en',
@@ -261,11 +278,83 @@ function setupManualEditListeners() {
     const el = document.getElementById(id);
     if (el) {
       el.addEventListener('input', () => {
+        if (isApplyingNrcManualSync) return; // this is our own programmatic fill, not a real edit
         renderTemplatesFromFields();
         scheduleAutoSave();
+        scheduleManualCrossSync(id.endsWith('_ja') ? 'ja' : 'en');
       });
     }
   });
+}
+
+// The Manual Adjustments columns (EN/JA) both get filled at the same time by
+// performBackgroundAITranslate() from the Myanmar source, so they start out
+// matching - but hand-correcting one afterwards (a misspelled name, a reworded
+// address) used to leave the other column stale. This mirrors that same edit
+// into the other language, the same debounced "translate on the side you
+// weren't just editing" pattern used for Tax Certificate's shared fields.
+function scheduleManualCrossSync(editedLang) {
+  if (isApplyingNrcManualSync) return;
+  clearTimeout(nrcManualSyncTimer);
+  nrcManualSyncTimer = setTimeout(() => performManualCrossSync(editedLang), 1000);
+}
+
+async function performManualCrossSync(editedLang) {
+  const getVal = (id) => (document.getElementById(id) ? document.getElementById(id).value.trim() : '');
+  const setValIfDifferent = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && val !== undefined && val !== null && val !== '' && el.value !== val) {
+      el.value = val;
+    }
+  };
+
+  // nrc_number isn't translated - the two sides should just read the same, so
+  // mirror whichever one the user actually edited straight across.
+  const nrcSourceId = editedLang === 'en' ? 'nrc_number_en' : 'nrc_number_ja';
+  const nrcTargetId = editedLang === 'en' ? 'nrc_number_ja' : 'nrc_number_en';
+  const nrcSourceVal = getVal(nrcSourceId);
+
+  const sourceTexts = {};
+  MANUAL_SYNC_FIELDS.forEach((field) => {
+    const sourceId = editedLang === 'en' ? field.enId : field.jaId;
+    sourceTexts[field.key] = getVal(sourceId);
+  });
+  const hasAnyText = Object.values(sourceTexts).some((v) => v);
+
+  if (!hasAnyText && !nrcSourceVal) return;
+
+  isApplyingNrcManualSync = true;
+  try {
+    if (nrcSourceVal) setValIfDifferent(nrcTargetId, nrcSourceVal);
+
+    if (hasAnyText) {
+      const badge = document.getElementById('autosaveStatus');
+      const prevBadgeText = badge ? badge.innerText : null;
+      if (badge) badge.innerText = '↔ Syncing EN/JA…';
+
+      const direction = editedLang === 'en' ? 'en-to-ja' : 'ja-to-en';
+      const res = await fetch(`${API_BASE_URL}/api/translate-nrc-manual`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ direction, texts: sourceTexts })
+      });
+      const data = await res.json();
+      if (data && data.success && data.translated) {
+        MANUAL_SYNC_FIELDS.forEach((field) => {
+          const targetId = editedLang === 'en' ? field.jaId : field.enId;
+          setValIfDifferent(targetId, data.translated[field.key]);
+        });
+      }
+      if (badge) badge.innerText = prevBadgeText || '● Saved';
+    }
+
+    renderTemplatesFromFields();
+    scheduleAutoSave();
+  } catch (err) {
+    console.warn('NRC manual-adjustment cross-sync failed:', err.message);
+  } finally {
+    isApplyingNrcManualSync = false;
+  }
 }
 
 // စာရိုက်ပြီး ၁ စက္ကန့် စောင့်ပြီးမှ AI ကို တစ်ကြိမ်သာ တောင်းဆိုရန် ထိန်းချုပ်ခြင်း

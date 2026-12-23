@@ -542,7 +542,7 @@
                 .map((id) => {
                     const el = document.getElementById(id);
                     const val = el ? el.value.trim() : '';
-                    return val;
+                    return val ? `${qaLabels[id]}: ${val}` : '';
                 })
                 .filter(Boolean)
                 .join('\n');
