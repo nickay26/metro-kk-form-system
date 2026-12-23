@@ -7,11 +7,73 @@ let editLang = 'en';
 
 let aiTranslateDebounceTimer = null;
 let isTranslating = false; // ထပ်ခါတလဲလဲ မတောင်းစေရန်
+let autoSaveDebounceTimer = null;
+let isSavingRecord = false;
+// Several setup steps below (populating the township dropdown, restoring a
+// saved draft) programmatically change fields and would otherwise trigger
+// scheduleAutoSave() themselves - which, run before the draft is restored,
+// would overwrite a good saved draft with blank data. Autosave stays
+// suppressed until bootstrap finishes.
+let isInitializing = true;
 
 const memoryRecords = {
   student: { my: {}, en: {}, ja: {} },
   sponsor: { my: {}, en: {}, ja: {} }
 };
+
+// Draft persistence (this page has no backend-restored "load this record" flow
+// like the other School Forms pages - it only ever creates/updates one via
+// the Save button) - so a browser refresh before that happens used to lose
+// everything. This localStorage key mirrors the pattern used elsewhere in
+// School Forms (e.g. household.html's autosave draft).
+const NRC_DRAFT_KEY = "notaryNrc_draft_v1";
+
+function setSaveStatus(msg) {
+  const el = document.getElementById("autosaveStatus");
+  if (el) el.innerText = msg;
+}
+
+function persistDraftToLocalStorage() {
+  try {
+    const recIdEl = document.getElementById("recordId");
+    localStorage.setItem(NRC_DRAFT_KEY, JSON.stringify({
+      currentRole,
+      recordId: recIdEl ? recIdEl.value : "",
+      memoryRecords,
+    }));
+  } catch (e) { /* storage blocked/full - autosave to the server still runs */ }
+}
+
+function loadDraftFromLocalStorage() {
+  let draft;
+  try { draft = JSON.parse(localStorage.getItem(NRC_DRAFT_KEY) || "null"); } catch (e) { return; }
+  if (!draft) return;
+
+  if (draft.memoryRecords) {
+    if (draft.memoryRecords.student) memoryRecords.student = draft.memoryRecords.student;
+    if (draft.memoryRecords.sponsor) memoryRecords.sponsor = draft.memoryRecords.sponsor;
+  }
+  const recIdEl = document.getElementById("recordId");
+  if (recIdEl && draft.recordId) recIdEl.value = draft.recordId;
+
+  if (draft.currentRole === "sponsor") {
+    switchRole("sponsor");
+  } else {
+    loadFormFromMemory("student");
+  }
+}
+
+// Debounced auto-save, the same 1.2s-after-you-stop-typing pattern used by
+// household.html/keihishibenshyou.html elsewhere in School Forms. Saves a
+// local draft immediately (so a refresh never loses what's on screen) and,
+// after the debounce, upserts the record on the server too.
+function scheduleAutoSave() {
+  if (isInitializing) return;
+  persistDraftToLocalStorage();
+  setSaveStatus("● Saving…");
+  clearTimeout(autoSaveDebounceTimer);
+  autoSaveDebounceTimer = setTimeout(saveCurrentRecordToServer, 1200);
+}
 
 // Full Myanmar township -> NRC code dataset (all 14 states/regions, 428 townships)
 // Source: chuuhtetnaing/myanmar-nrc-format-dataset (MIT/free-to-use), cross-checked against
@@ -55,6 +117,7 @@ function getWarekiDate() {
 function handleMyanmarLiveInput() {
   renderTemplatesFromFields();
   triggerAITranslateDebounce();
+  scheduleAutoSave();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -66,7 +129,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const dateEl = document.getElementById('doc_ja_trans_date');
   if (dateEl) dateEl.innerText = getWarekiDate();
 
+  // Restore any unsaved draft before the first render, so a refreshed page
+  // doesn't start out blank. loadDraftFromLocalStorage() calls
+  // loadFormFromMemory()/switchRole() itself, which already renders the
+  // templates - but do it again regardless in case there was no draft.
+  loadDraftFromLocalStorage();
   renderTemplatesFromFields();
+  isInitializing = false;
 });
 
 function handleRegionChange() {
@@ -121,6 +190,7 @@ function buildNRCString() {
 
   renderTemplatesFromFields();
   triggerAITranslateDebounce();
+  scheduleAutoSave();
 }
 
 function handleDateCalendarChange(type) {
@@ -135,6 +205,7 @@ function handleDateCalendarChange(type) {
 
   renderTemplatesFromFields();
   triggerAITranslateDebounce();
+  scheduleAutoSave();
 }
 
 function setupLiveInputListeners() {
@@ -152,26 +223,36 @@ function setupLiveInputListeners() {
       el.addEventListener('input', () => {
         renderTemplatesFromFields();
         triggerAITranslateDebounce();
+        scheduleAutoSave();
       });
       el.addEventListener('change', () => {
         renderTemplatesFromFields();
         triggerAITranslateDebounce();
+        scheduleAutoSave();
       });
     }
   });
 
   ['translator_name', 'translator_qual', 'translator_phone', 'translator_email', 'translator_address'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener('input', updateTranslatorDetailsLive);
+    if (el) el.addEventListener('input', () => {
+      updateTranslatorDetailsLive();
+      scheduleAutoSave();
+    });
+  });
+
+  ['nrc_region', 'nrc_township', 'nrc_type'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', scheduleAutoSave);
   });
 }
 
 function setupManualEditListeners() {
   const editIds = [
-    'nrc_number_en', 'issue_date_en', 'holder_name_en', 'father_name_en', 
-    'date_of_birth_en', 'race_religion_en', 'occupation_en', 'address_en', 
+    'nrc_number_en', 'issue_date_en', 'holder_name_en', 'father_name_en',
+    'date_of_birth_en', 'race_religion_en', 'occupation_en', 'address_en',
     'officer_name_en', 'officer_rank_en',
-    'nrc_number_ja', 'issue_date_ja', 'holder_name_ja', 'father_name_ja', 
+    'nrc_number_ja', 'issue_date_ja', 'holder_name_ja', 'father_name_ja',
     'date_of_birth_ja', 'race_religion_ja', 'occupation_ja', 'address_ja',
     'officer_name_ja', 'officer_rank_ja'
   ];
@@ -179,7 +260,10 @@ function setupManualEditListeners() {
   editIds.forEach(id => {
     const el = document.getElementById(id);
     if (el) {
-      el.addEventListener('input', renderTemplatesFromFields);
+      el.addEventListener('input', () => {
+        renderTemplatesFromFields();
+        scheduleAutoSave();
+      });
     }
   });
 }
@@ -316,6 +400,15 @@ function renderTemplatesFromFields() {
     if (el) el.innerText = val || '';
   };
 
+  // The EN/JA preview panes used to read only their own *_en/*_ja field, which
+  // the AI translation fills in asynchronously (~1s debounce + a network
+  // round trip) - so typing in the Myanmar field had a visible lag before
+  // anything showed up on the right. Falling back to the raw Myanmar value
+  // means the preview updates the instant you type, and gets replaced by the
+  // real translation moments later once performBackgroundAITranslate() returns.
+  const getValEn = (base) => getVal(`${base}_en`) || getVal(`${base}_my`);
+  const getValJa = (base) => getVal(`${base}_ja`) || getVal(`${base}_my`);
+
   const height = getVal('height_my') || "5' 4\"";
   const blood = getVal('blood_type') || "B";
   const marks = getVal('distinguished_marks') || "None";
@@ -324,41 +417,41 @@ function renderTemplatesFromFields() {
 
   // English Template
   setDoc('doc_en_nrc', getVal('nrc_number_en'));
-  setDoc('doc_en_issued', getVal('issue_date_en'));
-  setDoc('doc_en_name', getVal('holder_name_en'));
-  setDoc('doc_en_father', getVal('father_name_en'));
-  setDoc('doc_en_dob', getVal('date_of_birth_en'));
-  setDoc('doc_en_race', getVal('race_religion_en'));
+  setDoc('doc_en_issued', getValEn('issue_date'));
+  setDoc('doc_en_name', getValEn('holder_name'));
+  setDoc('doc_en_father', getValEn('father_name'));
+  setDoc('doc_en_dob', getValEn('date_of_birth'));
+  setDoc('doc_en_race', getValEn('race_religion'));
   setDoc('doc_en_height', height);
   setDoc('doc_en_blood', blood);
   setDoc('doc_en_marks', marks);
 
-  setDoc('doc_en_officer_name', getVal('officer_name_en') || 'U Win Naing');
-  setDoc('doc_en_officer_rank', getVal('officer_rank_en') || 'Township Immigration Officer');
+  setDoc('doc_en_officer_name', getValEn('officer_name') || 'U Win Naing');
+  setDoc('doc_en_officer_rank', getValEn('officer_rank') || 'Township Immigration Officer');
 
   setDoc('doc_en_sr_no', srNo);
   setDoc('doc_en_cert_no', certNo);
-  setDoc('doc_en_job', getVal('occupation_en') || 'Student');
-  setDoc('doc_en_address', getVal('address_en'));
+  setDoc('doc_en_job', getValEn('occupation') || 'Student');
+  setDoc('doc_en_address', getValEn('address'));
 
   // Japanese Template
   setDoc('doc_ja_nrc', getVal('nrc_number_ja') || getVal('nrc_number_en'));
-  setDoc('doc_ja_issued', getVal('issue_date_ja'));
-  setDoc('doc_ja_name', getVal('holder_name_ja'));
-  setDoc('doc_ja_father', getVal('father_name_ja'));
-  setDoc('doc_ja_dob', getVal('date_of_birth_ja'));
-  setDoc('doc_ja_race', getVal('race_religion_ja') || 'ビルマ族 / 仏教');
+  setDoc('doc_ja_issued', getValJa('issue_date'));
+  setDoc('doc_ja_name', getValJa('holder_name'));
+  setDoc('doc_ja_father', getValJa('father_name'));
+  setDoc('doc_ja_dob', getValJa('date_of_birth'));
+  setDoc('doc_ja_race', getValJa('race_religion') || 'ビルマ族 / 仏教');
   setDoc('doc_ja_height', height);
   setDoc('doc_ja_blood', blood);
   setDoc('doc_ja_marks', (marks === 'None' || marks === 'မှဲ့ရှိ') ? 'なし' : marks);
 
-  setDoc('doc_ja_officer_name', getVal('officer_name_ja') || 'ウー・ウィン・ナイン');
-  setDoc('doc_ja_officer_rank', getVal('officer_rank_ja') || '入国管理局 郡担当官');
+  setDoc('doc_ja_officer_name', getValJa('officer_name') || 'ウー・ウィン・ナイン');
+  setDoc('doc_ja_officer_rank', getValJa('officer_rank') || '入国管理局 郡担当官');
 
   setDoc('doc_ja_sr_no', srNo);
   setDoc('doc_ja_cert_no', certNo);
-  setDoc('doc_ja_job', getVal('occupation_ja') || '学生');
-  setDoc('doc_ja_address', getVal('address_ja'));
+  setDoc('doc_ja_job', getValJa('occupation') || '学生');
+  setDoc('doc_ja_address', getValJa('address'));
 
   updateTranslatorDetailsLive();
 }
@@ -394,6 +487,7 @@ function switchEditLang(lang) {
 
 function switchRole(role) {
   saveFormToMemory(currentRole);
+  persistDraftToLocalStorage();
   currentRole = role;
 
   const btnStudent = document.getElementById('btnStudentRole');
@@ -503,56 +597,84 @@ function loadFormFromMemory(role) {
   renderTemplatesFromFields();
 }
 
+// Builds the save payload and POSTs it to /api/records. Shared by the manual
+// "Save" button (form submit, below) and the debounced autosave
+// (scheduleAutoSave -> here) so there's exactly one save implementation.
+// Passes the existing recordId (if any) so repeated autosaves update the same
+// row instead of inserting a new one every time.
+async function saveCurrentRecordToServer(options = {}) {
+  const { silent = true } = options;
+  if (isSavingRecord) return; // a save is already in flight; the next debounce will catch any newer edits
+  isSavingRecord = true;
+
+  saveFormToMemory(currentRole);
+  persistDraftToLocalStorage();
+
+  const getVal = (id) => (document.getElementById(id) ? document.getElementById(id).value : '');
+  const recIdEl = document.getElementById('recordId');
+
+  const payload = {
+    id: recIdEl && recIdEl.value ? recIdEl.value : undefined,
+    role_type: currentRole,
+    ...memoryRecords[currentRole].my,
+    translations: {
+      en: {
+        nrc_number_trans: getVal('nrc_number_en'),
+        issue_date_trans: getVal('issue_date_en'),
+        holder_name_trans: getVal('holder_name_en'),
+        father_name_trans: getVal('father_name_en'),
+        date_of_birth_trans: getVal('date_of_birth_en'),
+        race_religion_trans: getVal('race_religion_en'),
+        address_trans: getVal('address_en')
+      },
+      ja: {
+        nrc_number_trans: getVal('nrc_number_ja'),
+        issue_date_trans: getVal('issue_date_ja'),
+        holder_name_trans: getVal('holder_name_ja'),
+        father_name_trans: getVal('father_name_ja'),
+        date_of_birth_trans: getVal('date_of_birth_ja'),
+        race_religion_trans: getVal('race_religion_ja'),
+        address_trans: getVal('address_ja')
+      }
+    }
+  };
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/records`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.success) {
+      if (recIdEl) recIdEl.value = data.recordId;
+      persistDraftToLocalStorage();
+      setSaveStatus('● Saved');
+      return true;
+    }
+    setSaveStatus('⚠ Save failed');
+    return false;
+  } catch (err) {
+    console.error('NRC autosave network error:', err);
+    setSaveStatus('⚠ Save failed (offline?)');
+    return false;
+  } finally {
+    isSavingRecord = false;
+  }
+}
+
 function setupFormSubmit() {
   const form = document.getElementById('nrcLiveForm');
   if (!form) return;
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-
-    saveFormToMemory(currentRole);
-
-    const getVal = (id) => (document.getElementById(id) ? document.getElementById(id).value : '');
-
-    const payload = {
-      role_type: currentRole,
-      ...memoryRecords[currentRole].my,
-      translations: {
-        en: {
-          nrc_number_trans: getVal('nrc_number_en'),
-          issue_date_trans: getVal('issue_date_en'),
-          holder_name_trans: getVal('holder_name_en'),
-          father_name_trans: getVal('father_name_en'),
-          date_of_birth_trans: getVal('date_of_birth_en'),
-          race_religion_trans: getVal('race_religion_en'),
-          address_trans: getVal('address_en')
-        },
-        ja: {
-          nrc_number_trans: getVal('nrc_number_ja'),
-          issue_date_trans: getVal('issue_date_ja'),
-          holder_name_trans: getVal('holder_name_ja'),
-          father_name_trans: getVal('father_name_ja'),
-          date_of_birth_trans: getVal('date_of_birth_ja'),
-          race_religion_trans: getVal('race_religion_ja'),
-          address_trans: getVal('address_ja')
-        }
-      }
-    };
-
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/records`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (data.success) {
-        const recIdEl = document.getElementById('recordId');
-        if (recIdEl) recIdEl.value = data.recordId;
-        alert(`✓ ${currentRole.toUpperCase()} NRC ဒေတာနှင့် AI ဘာသာပြန်ချက်များအား သိမ်းဆည်းပြီးပါပြီ။`);
-      }
-    } catch (err) {
-      alert('ချိတ်ဆက်မှု အမှား: ' + err.message);
+    clearTimeout(autoSaveDebounceTimer); // the explicit Save below supersedes any pending autosave
+    const ok = await saveCurrentRecordToServer();
+    if (ok) {
+      alert(`✓ ${currentRole.toUpperCase()} NRC ဒေတာနှင့် AI ဘာသာပြန်ချက်များအား သိမ်းဆည်းပြီးပါပြီ။`);
+    } else {
+      alert('ချိတ်ဆက်မှု အမှား - ဒေတာ မသိမ်းဆည်းနိုင်ပါ။');
     }
   });
 }

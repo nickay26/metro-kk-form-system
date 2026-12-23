@@ -815,7 +815,7 @@ router.post("/generate-tax-docx", async (req, res) => {
 router.post("/records", async (req, res) => {
   try {
     const {
-      role_type = "student", holder_name_my, father_name_my, nrc_number_my,
+      id, role_type = "student", holder_name_my, father_name_my, nrc_number_my,
       date_of_birth_my, blood_type, race_religion_my, address_my, translations,
     } = req.body;
 
@@ -825,7 +825,7 @@ router.post("/records", async (req, res) => {
       translations: translations || null,
     };
 
-    const { recordId, recordUid } = await saveRecord("nrc", record);
+    const { recordId, recordUid } = await saveRecord("nrc", record, id);
     res.status(201).json({ success: true, recordId, recordUid });
   } catch (error) {
     console.error("Error inserting NRC record:", error);
@@ -843,6 +843,33 @@ router.post("/household-records", async (req, res) => {
     res.status(201).json({ success: true, householdId: recordId, recordId, recordUid });
   } catch (error) {
     console.error("Error inserting household record:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// --- Business License autosave (pages/business-license.html, via
+// autosave-simple.js) - generic { id, data } body, "data" being whatever
+// fields the page is tracking, straight into the JSON record. ---
+router.post("/business-license-records", async (req, res) => {
+  try {
+    const { id, data } = req.body;
+    const { recordId, recordUid } = await saveRecord("business_license", data || {}, id);
+    res.status(201).json({ success: true, recordId, recordUid });
+  } catch (error) {
+    console.error("Error saving business license record:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// --- Tax Receipt autosave (pages/tax.html, via autosave-simple.js) - same
+// generic { id, data } shape as business-license-records above. ---
+router.post("/tax-receipt-records", async (req, res) => {
+  try {
+    const { id, data } = req.body;
+    const { recordId, recordUid } = await saveRecord("tax_receipt", data || {}, id);
+    res.status(201).json({ success: true, recordId, recordUid });
+  } catch (error) {
+    console.error("Error saving tax receipt record:", error);
     res.status(500).json({ success: false, message: error.message });
   }
 });

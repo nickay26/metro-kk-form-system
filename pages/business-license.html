@@ -58,6 +58,7 @@
       <div class="panel-header">
         <h2>၁။ လုပ်ငန်းလိုင်စင် အချက်အလက် ထည့်သွင်းရန်</h2>
         <span class="badge live-badge">● Live Synced</span>
+        <span class="badge" id="autosaveStatus" style="background:#e2e8f0;color:#475569;">● Saved</span>
       </div>
 
       <div class="panel-body">
@@ -262,5 +263,22 @@
 
   <script src="js/business-script.js"></script>
   <script src="sync-fields.js"></script>
+  <script src="autosave-simple.js"></script>
+  <script>
+    initSimpleAutosave({
+      storageKey: "businessLicense_draft_v1",
+      fieldIds: [
+        "lic_no_my", "file_no_my", "biz_name_my", "biz_type_my",
+        "owner_name_my", "owner_nrc_my", "biz_addr_my",
+        "issue_date_my", "expiry_date_my", "issuing_dept_my", "officer_rank_my",
+        "lic_no_en", "file_no_en", "biz_name_en", "biz_type_en",
+        "owner_name_en", "owner_nrc_en", "biz_addr_en", "issue_date_en", "expiry_date_en",
+        "lic_no_ja", "file_no_ja", "biz_name_ja", "biz_type_ja",
+        "owner_name_ja", "owner_nrc_ja", "biz_addr_ja", "issue_date_ja", "expiry_date_ja",
+      ],
+      endpoint: "/school/api/business-license-records",
+      statusElId: "autosaveStatus",
+    });
+  </script>
 </body>
 </html>

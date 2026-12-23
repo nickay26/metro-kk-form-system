@@ -20,7 +20,9 @@
 <body>
 
 <div class="container">
-    <h2>🏢 အခွန်ပြေစာ Word ဖိုင် ထုတ်ယူသည့်စနစ်</h2>
+    <h2>🏢 အခွန်ပြေစာ Word ဖိုင် ထုတ်ယူသည့်စနစ်
+        <span id="autosaveStatus" style="font-size:12px;font-weight:normal;color:#64748b;">● Saved</span>
+    </h2>
     <div class="form-group">
         <label>Book No (စာအုပ်နံပါတ်):</label>
         <input type="text" id="book_no" value="MD-101675" placeholder="MD-101675">
@@ -80,5 +82,17 @@
 <!-- JavaScript ဖိုင်ချိတ်ဆက်ခြင်း -->
 <script src="js/tax-script.js"></script>
 <script src="sync-fields.js"></script>
+<script src="autosave-simple.js"></script>
+<script>
+  initSimpleAutosave({
+    storageKey: "taxReceipt_draft_v1",
+    fieldIds: [
+      "book_no", "sponsor_name", "biz_name", "biz_type", "biz_address",
+      "taxpayer_no", "tax_year", "tax_amount", "bank_branch", "receipt_date",
+    ],
+    endpoint: "/school/api/tax-receipt-records",
+    statusElId: "autosaveStatus",
+  });
+</script>
 </body>
 </html>
