@@ -289,6 +289,14 @@
 
     <div class="section-title">3. Tax Records Table</div>
     <div class="form-group">
+        <label>Number of Years to Show</label>
+        <select id="inp_fy_count" onchange="syncForm()">
+            <option value="1">1 Year</option>
+            <option value="2">2 Years</option>
+            <option value="3" selected>3 Years</option>
+        </select>
+    </div>
+    <div class="form-group">
         <label>Year 1 (FY | Income | Tax)</label>
         <div class="grid-3">
             <input type="text" id="inp_fy1_label" value="" oninput="syncForm()">
@@ -297,7 +305,7 @@
         </div>
     </div>
 
-    <div class="form-group">
+    <div class="form-group" id="fyFormRow2">
         <label>Year 2 (FY | Income | Tax)</label>
         <div class="grid-3">
             <input type="text" id="inp_fy2_label" value="" oninput="syncForm()">
@@ -306,7 +314,7 @@
         </div>
     </div>
 
-    <div class="form-group">
+    <div class="form-group" id="fyFormRow3">
         <label>Year 3 (FY | Income | Tax)</label>
         <div class="grid-3">
             <input type="text" id="inp_fy3_label" value="" oninput="syncForm()">
@@ -391,14 +399,14 @@
                 <td><span id="out_fy1_tax">4,017,000</span></td>
                 <td>-</td>
             </tr>
-            <tr>
+            <tr id="fyDocRow2">
                 <td>2</td>
                 <td><span id="out_fy2_label">2024-2025</span></td>
                 <td><span id="out_fy2_income">83,000,000</span></td>
                 <td><span id="out_fy2_tax">4,150,000</span></td>
                 <td>-</td>
             </tr>
-            <tr>
+            <tr id="fyDocRow3">
                 <td>3</td>
                 <td><span id="out_fy3_label">2025-2026</span></td>
                 <td><span id="out_fy3_income">84,900,000</span></td>
@@ -434,6 +442,7 @@
     const taxCertFieldIds = [
         'inp_township', 'inp_region', 'inp_letter_short', 'inp_letter_ja', 'inp_cert_date',
         'inp_biz_name', 'inp_biz_type', 'inp_sponsor_kana', 'inp_sponsor_nrc', 'inp_fy_phrase',
+        'inp_fy_count',
         'inp_fy1_label', 'inp_fy1_income', 'inp_fy1_tax',
         'inp_fy2_label', 'inp_fy2_income', 'inp_fy2_tax',
         'inp_fy3_label', 'inp_fy3_income', 'inp_fy3_tax',
@@ -496,6 +505,7 @@
             sponsor_name: document.getElementById('inp_sponsor_kana').value,
             sponsor_nrc: document.getElementById('inp_sponsor_nrc').value,
             fy_phrase: document.getElementById('inp_fy_phrase').value,
+            fy_count: document.getElementById('inp_fy_count').value,
             fy1_label: document.getElementById('inp_fy1_label').value,
             fy1_income: document.getElementById('inp_fy1_income').value,
             fy1_tax: document.getElementById('inp_fy1_tax').value,
@@ -575,6 +585,12 @@
         document.getElementById('out_trans_name_kana').innerText = getValue('inp_trans_name_kana', '(翻訳者氏名)');
         document.getElementById('out_trans_name_en').innerText = getValue('inp_trans_name_en', '(Translator Name)');
         document.getElementById('out_trans_date').innerText = getValue('inp_trans_date', '(翻訳日付)');
+
+        const fyCount = parseInt(document.getElementById('inp_fy_count').value, 10) || 3;
+        document.getElementById('fyFormRow2').style.display = fyCount >= 2 ? '' : 'none';
+        document.getElementById('fyFormRow3').style.display = fyCount >= 3 ? '' : 'none';
+        document.getElementById('fyDocRow2').style.display = fyCount >= 2 ? '' : 'none';
+        document.getElementById('fyDocRow3').style.display = fyCount >= 3 ? '' : 'none';
 
         scheduleAutoSave();
     }

@@ -490,6 +490,7 @@ router.post("/save-tax-certificate", async (req, res) => {
     sponsor_name: data.sponsor_name || "",
     sponsor_nrc: data.sponsor_nrc || "",
     fy_phrase: data.fy_phrase || "",
+    fy_count: data.fy_count || "3",
     fy1_label: data.fy1_label || "", fy1_income: data.fy1_income || "", fy1_tax: data.fy1_tax || "",
     fy2_label: data.fy2_label || "", fy2_income: data.fy2_income || "", fy2_tax: data.fy2_tax || "",
     fy3_label: data.fy3_label || "", fy3_income: data.fy3_income || "", fy3_tax: data.fy3_tax || "",
