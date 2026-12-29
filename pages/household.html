@@ -609,12 +609,14 @@
       });
       renderMembersInput();
       renderTemplateTables();
+      scheduleAutoSave();
     }
 
     function removeMember(idx) {
       membersList.splice(idx, 1);
       renderMembersInput();
       renderTemplateTables();
+      scheduleAutoSave();
     }
 
     function updateMemberData(idx, key, val) {
@@ -631,13 +633,51 @@
 
     let recordId = localStorage.getItem('household_record_id') || null;
     let autoSaveTimer = null;
+    const HH_DRAFT_KEY = 'household_form_draft';
 
     function setSaveStatus(msg) {
       const s = document.getElementById('saveStatus');
       if (s) s.textContent = msg;
     }
 
+    // Writes the whole form (not just the id) to localStorage immediately -
+    // synchronous, so it survives even if the user navigates away before the
+    // debounced server save below has a chance to run or finish. This is what
+    // actually restores the page on return (there's no "load from server" path
+    // here), mirroring the pattern already used by keihishibenshyou.html and
+    // Supporterfull.html.
+    function persistHouseholdLocal() {
+      try {
+        const hh = {};
+        ['family_no', 'house_no', 'region_my', 'township_my', 'ward_my', 'street_my',
+         'police_my', 'village_my', 'issued_my', 'checked_my', 'male_cnt', 'female_cnt',
+         'total_cnt', 'officer_my'].forEach((key) => {
+          const el = document.getElementById('hh_' + key);
+          if (el) hh[key] = el.value;
+        });
+        localStorage.setItem(HH_DRAFT_KEY, JSON.stringify({ id: recordId, hh, members: membersList }));
+      } catch (e) { /* storage blocked/full - server autosave below still runs */ }
+    }
+
+    // Restores the draft saved above. Returns true if there was one to restore,
+    // so the caller knows whether to keep the hardcoded sample member or not.
+    function restoreHouseholdLocal() {
+      let draft;
+      try { draft = JSON.parse(localStorage.getItem(HH_DRAFT_KEY) || 'null'); } catch (e) { return false; }
+      if (!draft) return false;
+      if (draft.id) recordId = draft.id;
+      if (draft.hh) {
+        Object.keys(draft.hh).forEach((key) => {
+          const el = document.getElementById('hh_' + key);
+          if (el && draft.hh[key] !== undefined) el.value = draft.hh[key];
+        });
+      }
+      if (Array.isArray(draft.members) && draft.members.length) membersList = draft.members;
+      return true;
+    }
+
     function scheduleAutoSave() {
+      persistHouseholdLocal();
       setSaveStatus('Saving…');
       clearTimeout(autoSaveTimer);
       autoSaveTimer = setTimeout(saveHouseholdToDB, 1200);
@@ -935,6 +975,7 @@
     }
 
     window.onload = () => {
+      restoreHouseholdLocal();
       renderMembersInput();
       renderTemplateTables();
     };
