@@ -378,6 +378,7 @@ router.post("/save-supporter-doc", async (req, res) => {
     phone: data.phone || "",
     supporter_name: data.supporter_name || "",
     relationship: data.relationship || "",
+    signature: data.signature || "",
   };
 
   try {

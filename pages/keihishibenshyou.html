@@ -431,8 +431,7 @@
             <input type="text" id="inp_relation" value="" oninput="syncFormToDoc()">
         </div>
 
-        <button class="btn btn-save" onclick="saveDataToStorage()">Save to LocalStorage & DB</button>
-        <div id="saveStatus" style="font-size:12px; color:#718096; margin-top:4px;"></div>
+        <div id="saveStatus" style="font-size:12px; color:#718096; margin-top:4px;">Saved</div>
     </div>
 
     <div class="main-container">
@@ -539,7 +538,7 @@
                     </tr>
                     <tr>
                         <td class="label" id="doc_lbl_sig">署名</td>
-                        <td>：<input type="text" id="sup_sig"></td>
+                        <td>：<input type="text" id="sup_sig" oninput="scheduleAutoSave()"></td>
                     </tr>
                 </table>
             </div>
@@ -604,6 +603,12 @@
             const formEl = document.getElementById(formId);
             if (docEl && formEl && formEl.value !== docEl.value) {
                 formEl.value = docEl.value;
+                // Setting .value directly doesn't fire the left-panel field's own
+                // 'input' listener (which is what schedules autosave) - typing
+                // straight into the document preview on the right used to go
+                // completely unsaved until some other, unrelated field was also
+                // edited. Trigger it explicitly here instead.
+                scheduleAutoSave();
             }
         }
 
@@ -645,6 +650,8 @@
                 const el = document.getElementById(item.form);
                 if (el) data[item.form] = el.value;
             });
+            const sigEl = document.getElementById('sup_sig');
+            if (sigEl) data.sup_sig = sigEl.value;
 
             localStorage.setItem('supporter_form_data', JSON.stringify(data));
             setStatus('Saving…');
@@ -700,7 +707,10 @@
         document.getElementById('inp_name_sig').value,
 
     relationship:
-        document.getElementById('inp_relation').value
+        document.getElementById('inp_relation').value,
+
+    signature:
+        document.getElementById('sup_sig').value
 
 })
             })
@@ -729,6 +739,10 @@
                             document.getElementById(item.form).value = data[item.form];
                         }
                     });
+                    if (data.sup_sig !== undefined) {
+                        const sigEl = document.getElementById('sup_sig');
+                        if (sigEl) sigEl.value = data.sup_sig;
+                    }
                     syncFormToDoc();
                 } catch (e) {}
             } else {

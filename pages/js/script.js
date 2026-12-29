@@ -753,18 +753,15 @@ async function saveCurrentRecordToServer(options = {}) {
 }
 
 function setupFormSubmit() {
+  // The manual "Save" button has been removed in favor of automatic saving
+  // (see scheduleAutoSave). This listener now only guards against an
+  // accidental implicit form submission (e.g. pressing Enter in a text
+  // field), which would otherwise reload the page and lose unsaved input.
   const form = document.getElementById('nrcLiveForm');
   if (!form) return;
 
-  form.addEventListener('submit', async (e) => {
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
-    clearTimeout(autoSaveDebounceTimer); // the explicit Save below supersedes any pending autosave
-    const ok = await saveCurrentRecordToServer();
-    if (ok) {
-      alert(`✓ ${currentRole.toUpperCase()} NRC ဒေတာနှင့် AI ဘာသာပြန်ချက်များအား သိမ်းဆည်းပြီးပါပြီ။`);
-    } else {
-      alert('ချိတ်ဆက်မှု အမှား - ဒေတာ မသိမ်းဆည်းနိုင်ပါ။');
-    }
   });
 }
 
